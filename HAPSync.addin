@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>HAPSync</Name>
+    <Assembly>HAPSync\HAPSync.dll</Assembly>
+    <FullClassName>HAPSync.App</FullClassName>
+    <AddInId>E7F8A9B0-C1D2-4E3F-5A6B-7C8D9E0F1234</AddInId>
+    <VendorId>HAPSync</VendorId>
+    <VendorDescription>HAPSync - HAP Integration Tools</VendorDescription>
+  </AddIn>
+  <AddIn Type="Command">
+    <Name>HAP Pre-Processor</Name>
+    <Assembly>HAPSync\HAPSync.dll</Assembly>
+    <FullClassName>HAPSync.Commands.HAPPreProcessorCommand</FullClassName>
+    <AddInId>F8A9B0C1-D2E3-4F5A-6B7C-8D9E0F123456</AddInId>
+    <VendorId>HAPSync</VendorId>
+    <VendorDescription>HAPSync - HAP Integration Tools</VendorDescription>
+  </AddIn>
+</RevitAddIns>
