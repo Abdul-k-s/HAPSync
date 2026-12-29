@@ -134,48 +134,47 @@ public class SpaceValidator : IModelValidator
     }
 
     /// <summary>
-    /// Checks for redundant spaces (multiple spaces at the same location).
+    /// Checks for redundant/overlapping spaces grouped by level to avoid O(n²) across floors.
     /// </summary>
     private static void CheckRedundantSpaces(List<Space> spaces, ValidationResult result)
     {
-        var placedSpaces = spaces
-            .Where(s => s.Location is LocationPoint)
-            .ToList();
+        var levelGroups = spaces
+            .Where(s => s.Location is LocationPoint && s.Area > 0)
+            .GroupBy(s => s.LevelId);
 
-        var checkedPairs = new HashSet<(ElementId, ElementId)>();
-
-        foreach (var space1 in placedSpaces)
+        foreach (var group in levelGroups)
         {
-            var point1 = ((LocationPoint)space1.Location!).Point;
+            var levelSpaces = group.ToList();
+            var checkedPairs = new HashSet<(long, long)>();
 
-            foreach (var space2 in placedSpaces)
+            for (int i = 0; i < levelSpaces.Count; i++)
             {
-                if (space1.Id == space2.Id)
-                    continue;
+                var space1 = levelSpaces[i];
+                var point1 = ((LocationPoint)space1.Location!).Point;
 
-                var pairKey = space1.Id.Value < space2.Id.Value 
-                    ? (space1.Id, space2.Id) 
-                    : (space2.Id, space1.Id);
-
-                if (checkedPairs.Contains(pairKey))
-                    continue;
-
-                checkedPairs.Add(pairKey);
-
-                var point2 = ((LocationPoint)space2.Location!).Point;
-                double distance = point1.DistanceTo(point2);
-
-                // If spaces are within 1 foot of each other, flag as potentially redundant
-                if (distance < 1.0)
+                for (int j = i + 1; j < levelSpaces.Count; j++)
                 {
-                    result.Issues.Add(new ValidationIssue
+                    var space2 = levelSpaces[j];
+                    var point2 = ((LocationPoint)space2.Location!).Point;
+
+                    var pairKey = space1.Id.Value < space2.Id.Value
+                        ? (space1.Id.Value, space2.Id.Value)
+                        : (space2.Id.Value, space1.Id.Value);
+
+                    if (!checkedPairs.Add(pairKey)) continue;
+
+                    bool overlaps = space1.IsPointInSpace(point2) || space2.IsPointInSpace(point1) || point1.DistanceTo(point2) < 1.0;
+                    if (overlaps)
                     {
-                        ElementId = space1.Id,
-                        Message = $"Space '{GetSpaceName(space1)}' may be redundant with " +
-                                  $"space '{GetSpaceName(space2)}' (distance: {distance:F2} ft).",
-                        Severity = IssueSeverity.Warning,
-                        Category = "Redundant Spaces"
-                    });
+                        result.Issues.Add(new ValidationIssue
+                        {
+                            ElementId = space1.Id,
+                            Message = $"Space '{GetSpaceName(space1)}' overlaps or is redundant with " +
+                                      $"space '{GetSpaceName(space2)}' on the same level.",
+                            Severity = IssueSeverity.Warning,
+                            Category = "Redundant Spaces"
+                        });
+                    }
                 }
             }
         }
@@ -201,7 +200,7 @@ public class SpaceValidator : IModelValidator
             {
                 var param = space.LookupParameter(paramCheck.ParameterName);
 
-                if (!HasValidValue(param))
+                if (!HasValidValue(param, paramCheck.AllowZero))
                 {
                     result.Issues.Add(new ValidationIssue
                     {
@@ -211,6 +210,22 @@ public class SpaceValidator : IModelValidator
                         Category = "Missing Parameters"
                     });
                 }
+                else if (param != null && param.StorageType == StorageType.Double)
+                {
+                    double val = param.AsDouble();
+                    if ((paramCheck.MinValue.HasValue && val < paramCheck.MinValue.Value) ||
+                        (paramCheck.MaxValue.HasValue && val > paramCheck.MaxValue.Value) ||
+                        val < 0)
+                    {
+                        result.Issues.Add(new ValidationIssue
+                        {
+                            ElementId = space.Id,
+                            Message = $"Space '{GetSpaceName(space)}' has an out-of-range value ({val:F3}) for '{paramCheck.ParameterName}'.",
+                            Severity = IssueSeverity.Warning,
+                            Category = "Parameter Range"
+                        });
+                    }
+                }
             }
         }
     }
@@ -218,7 +233,7 @@ public class SpaceValidator : IModelValidator
     /// <summary>
     /// Checks if a parameter has a valid (non-empty, non-default) value.
     /// </summary>
-    private static bool HasValidValue(Parameter? param)
+    private static bool HasValidValue(Parameter? param, bool allowZero = false)
     {
         if (param == null || !param.HasValue)
             return false;
@@ -226,8 +241,8 @@ public class SpaceValidator : IModelValidator
         return param.StorageType switch
         {
             StorageType.String => !string.IsNullOrWhiteSpace(param.AsString()),
-            StorageType.Integer => true, // Any integer value is considered valid
-            StorageType.Double => param.AsDouble() != 0,
+            StorageType.Integer => true,
+            StorageType.Double => allowZero || param.AsDouble() != 0,
             StorageType.ElementId => param.AsElementId() != ElementId.InvalidElementId,
             _ => false
         };

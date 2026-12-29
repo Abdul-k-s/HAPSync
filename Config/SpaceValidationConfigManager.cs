@@ -1,11 +1,11 @@
 using System.IO;
-using System.Reflection;
 using System.Text.Json;
+using HAPSync.Utils;
 
 namespace HAPSync.Config;
 
 /// <summary>
-/// Manages loading and saving of space validation configuration.
+/// Manages loading and saving of space validation configuration under %APPDATA%\HAPSync.
 /// </summary>
 public static class SpaceValidationConfigManager
 {
@@ -17,19 +17,11 @@ public static class SpaceValidationConfigManager
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    /// <summary>
-    /// Gets the path to the configuration file.
-    /// </summary>
     private static string GetConfigFilePath()
     {
-        var assemblyLocation = Assembly.GetExecutingAssembly().Location;
-        var directory = Path.GetDirectoryName(assemblyLocation) ?? "";
-        return Path.Combine(directory, ConfigFileName);
+        return Path.Combine(HAPSyncLogger.GetAppDataDirectory(), ConfigFileName);
     }
 
-    /// <summary>
-    /// Loads the configuration from file, or creates default if not exists.
-    /// </summary>
     public static SpaceValidationConfig Load()
     {
         var configPath = GetConfigFilePath();
@@ -47,15 +39,13 @@ public static class SpaceValidationConfigManager
             var config = JsonSerializer.Deserialize<SpaceValidationConfig>(json, JsonOptions);
             return config ?? SpaceValidationConfig.CreateDefault();
         }
-        catch
+        catch (Exception ex)
         {
+            HAPSyncLogger.LogError(nameof(SpaceValidationConfigManager), $"Failed to load {configPath}, using defaults.", ex);
             return SpaceValidationConfig.CreateDefault();
         }
     }
 
-    /// <summary>
-    /// Saves the configuration to file.
-    /// </summary>
     public static void Save(SpaceValidationConfig config)
     {
         var configPath = GetConfigFilePath();
@@ -65,15 +55,12 @@ public static class SpaceValidationConfigManager
             var json = JsonSerializer.Serialize(config, JsonOptions);
             File.WriteAllText(configPath, json);
         }
-        catch
+        catch (Exception ex)
         {
-            // Silently fail if we can't write config
+            HAPSyncLogger.LogError(nameof(SpaceValidationConfigManager), $"Failed to save {configPath}.", ex);
         }
     }
 
-    /// <summary>
-    /// Resets configuration to defaults.
-    /// </summary>
     public static SpaceValidationConfig Reset()
     {
         var defaultConfig = SpaceValidationConfig.CreateDefault();

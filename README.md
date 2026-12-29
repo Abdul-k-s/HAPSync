@@ -1,142 +1,54 @@
-# HAPSync - Revit to Carrier HAP Integration
+# HAPSync - Revit to Carrier HAP Bidirectional Integration
 
-A Revit 2025 add-in that validates models and exports optimized gbXML files for Carrier HAP (Hourly Analysis Program).
+A Revit 2025 add-in (.NET 8.0 / WPF) that validates MEP models, applies ASHRAE defaults and mechanical auto-fixes through a unified Diff/Review UI, exports optimized gbXML for Carrier HAP, and imports calculated HAP loads back into Revit with proper unit conversion.
 
 ## Features
 
-### Pre-Processor (Model Validation)
-Validates your Revit model before export to ensure clean gbXML import into HAP:
+### 1. Pre-Processor (Model Validation)
+Validates your Revit model before export:
 
 | Validator | Checks |
 |-----------|--------|
-| **Space Validator** | Unbounded spaces, zero-volume spaces, unplaced spaces, overlapping spaces |
-| **Zone Validator** | Unzoned spaces, empty zones, zone naming consistency |
-| **Plenum Validator** | Plenum identification, zone separation, reasonable heights |
-| **Building Envelope** | Wall/roof/floor thermal properties, window properties, analytical surfaces |
-| **Construction** | Material thermal properties, space types, analytical constructions |
+| **Location & Weather** | Site latitude/longitude, default Boston/(0,0) coordinates, True North angle, Energy Settings Ground Plane |
+| **Space Validator** | Unbounded spaces, zero-volume spaces, unplaced spaces, level-grouped overlapping spaces, configurable critical parameters |
+| **Zone Validator** | Unzoned spaces (including Revit's `Default` zone), empty zones, duplicate/unnamed zones |
+| **Plenum Validator** | Parameter vs. name plenum mismatch, plenum zone separation, reasonable heights |
+| **Building Envelope** | Wall/roof/floor thermal properties, window glazing U-value/SHGC checks, room-bounding wall coverage |
+| **Construction** | Envelope-used material thermal conductivity, space conditioning types, Energy Analysis settings |
 
-After validation, export a detailed **HTML report** for review.
+### 2. Mechanical Auto-Fixes & ASHRAE Defaults
+- **Auto-Fixes (`AutoFixesCommand`)**: Syncs MEP space names/numbers from local or linked architectural rooms and enables Room Bounding on selected or model walls — all previewed via `ReviewActionsDialog`.
+- **ASHRAE Defaults (`ApplyASHRAEDefaultsCommand`)**: Applies ASHRAE 90.1-2019 / 62.1-2019 lighting, equipment, people density, and outdoor air defaults with internal unit conversions. Editable via `ashrae-defaults.json`.
 
-### gbXML Export
-Enhanced gbXML export with HAP-specific optimizations:
+### 3. gbXML Export & Post-Processor
+- Uses a rollback-safe `TransactionGroup` so temporary analytical models leave the Revit project unchanged.
+- Honors First-Level ("Simple") vs. Second-Level boundary selection.
+- Post-processes gbXML via `GbXmlPostProcessor` with interactive approval:
+  - Fixes missing/invalid space IDs and control characters in CADObjectIds
+  - Maps `spaceType` to legal gbXML enum values (exact match first, then longest key; consolidated summary row for unmapped types)
+  - Resolves broken `constructionIdRef` values only against real `<Construction>` elements present in the file (never writes dangling defaults)
+  - Unit-aware micro-sliver detection (`RectangularGeometry` and 3D `PolyLoop`) with `<SpaceBoundary>` cleanup
 
-- Fix invalid space/zone references
-- Map Revit space types to HAP equivalents
-- Clean up construction references  
-- Remove invalid CAD object IDs
-- Option to launch HAP directly after export
+### 4. HAP Load Importer (HAP → Revit)
+- Parses CSV/TSV/delimited HAP exports with quoted-field support, BOM handling, culture-safe numbers (`1,234.5` & `1.234,5`), ranked header matching, and header unit auto-detection (`CFM`, `L/s`, `Btu/h`, `MBH`, `Tons`, `kW`, `W`).
+- Converts all values accurately to/from Revit internal units (`UnitConverter`).
+- Flags >50% changes, ambiguous names, unmatched rows, and read-only parameters for explicit review.
+- Every automated action generates an HTML audit report and logs failures to `%APPDATA%\HAPSync\hapsync.log`.
 
-## Requirements
+## Configuration Files (`%APPDATA%\HAPSync\`)
+- `space-validation-config.json` — Required space parameters checked by `SpaceValidator`
+- `export-mapping-config.json` — Space type enum and default construction keyword mappings
+- `load-import-config.json` — Target Revit parameter names and fallback units for load import
+- `ashrae-defaults.json` — Editable ASHRAE 90.1/62.1 space type defaults table
+- `hapsync.log` — Persistent diagnostic log
 
-- Revit 2025
-- .NET 8.0 SDK (for building)
-- Carrier HAP v6.2 or later (for import)
-
-## Installation
-
-### Build from Source
-
-1. Open `HAPSync.sln` in Visual Studio 2022
-2. Ensure Revit 2025 API references resolve (update paths in `.csproj` if needed)
-3. Build in Release mode
-4. Copy output files to Revit add-ins folder:
-
-```
-%APPDATA%\Autodesk\Revit\Addins\2025\
-├── HAPSync.dll
-└── HAPSync.addin
-```
-
-### Manual Installation
-
-Copy the following to `%APPDATA%\Autodesk\Revit\Addins\2025\`:
-- `HAPSync.dll`
-- `HAPSync.addin`
-
-## Usage
-
-After installation, a new **HAP Sync** tab appears in Revit's ribbon:
-
-### Validate Model
-1. Open your Revit model
-2. Go to **HAP Sync** → **Pre-Processor** → **Validate Model**
-3. Review the validation results
-4. Click **Export HTML Report** for a detailed report
-
-### Export gbXML
-1. Validate your model first (recommended)
-2. Go to **HAP Sync** → **Export** → **Export gbXML**
-3. Choose export options
-4. Select output location
-5. Optionally launch HAP directly
-
-## Project Structure
-
-```
-HAPSync/
-├── App.cs                      # Ribbon UI setup
-├── Commands/
-│   ├── HAPPreProcessorCommand.cs   # Validation command
-│   └── ExportGbXmlCommand.cs       # Export command
-├── Validators/
-│   ├── IModelValidator.cs          # Validator interface
-│   ├── ValidationResult.cs         # Result types
-│   ├── SpaceValidator.cs
-│   ├── ZoneValidator.cs
-│   ├── PlenumValidator.cs
-│   ├── BuildingEnvelopeValidator.cs
-│   └── ConstructionValidator.cs
-├── Export/
-│   └── GbXmlExporter.cs           # gbXML export with fixes
-├── Reports/
-│   └── HtmlReportGenerator.cs     # HTML report generation
-├── HAPSync.csproj
-├── HAPSync.addin
-└── HAPSync.sln
-```
-
-## Workflow
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     Revit Model                              │
-└─────────────────────┬───────────────────────────────────────┘
-                      │
-                      ▼
-┌─────────────────────────────────────────────────────────────┐
-│              HAPSync Pre-Processor                           │
-│  • Validate spaces, zones, plenums                          │
-│  • Check thermal properties                                  │
-│  • Generate HTML report                                      │
-└─────────────────────┬───────────────────────────────────────┘
-                      │
-                      ▼
-┌─────────────────────────────────────────────────────────────┐
-│              HAPSync gbXML Export                            │
-│  • Enhanced Revit gbXML export                              │
-│  • Post-process fixes for HAP compatibility                 │
-│  • Space type mapping                                        │
-└─────────────────────┬───────────────────────────────────────┘
-                      │
-                      ▼
-┌─────────────────────────────────────────────────────────────┐
-│                   Carrier HAP                                │
-│  • Import gbXML                                              │
-│  • Run load calculations                                     │
-│  • Energy analysis                                           │
-└─────────────────────────────────────────────────────────────┘
-```
-
-## Future Enhancements
-
-- **Project 3: HAP Load Sync** - Import HAP results back into Revit (CFM, loads, equipment sizes)
-- Additional validators (systems, schedules, internal loads)
-- Batch validation for multiple models
+## Testing
+Headless xUnit tests live in `HAPSync.Tests`:
+- `GbXmlPostProcessorTests` (unit + golden-file gbXML test)
+- `LoadFileParserTests`
+- `UnitConversionTests`
+- `ASHRAEDefaultsProviderTests`
+- `HtmlReportGeneratorTests`
 
 ## License
-
 MIT License
-
-## Support
-
-For Carrier HAP support: [email protected] or 800-253-1794

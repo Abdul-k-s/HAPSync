@@ -67,12 +67,12 @@ public class ZoneValidator : IModelValidator
             // Get the zone parameter
             var zone = space.Zone;
             
-            if (zone == null)
+            if (zone == null || zone.Name == "Default")
             {
                 result.Issues.Add(new ValidationIssue
                 {
                     ElementId = space.Id,
-                    Message = $"Space '{GetSpaceName(space)}' is not assigned to any HVAC zone. " +
+                    Message = $"Space '{GetSpaceName(space)}' is not assigned to any HVAC zone (or is in the Default zone). " +
                               "HAP requires zone assignments for proper load calculations.",
                     Severity = IssueSeverity.Warning,
                     Category = "Unzoned Spaces"

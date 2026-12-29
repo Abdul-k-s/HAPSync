@@ -16,4 +16,31 @@
     <VendorId>HAPSync</VendorId>
     <VendorDescription>HAPSync - HAP Integration Tools</VendorDescription>
   </AddIn>
+  <AddIn Type="Command">
+    <Name>HAP Load Importer</Name>
+    <Assembly>HAPSync\HAPSync.dll</Assembly>
+    <FullClassName>HAPSync.Commands.HAPLoadImporterCommand</FullClassName>
+    <AddInId>12345678-ABCD-EF01-2345-6789ABCDEF01</AddInId>
+    <VendorId>HAPSync</VendorId>
+    <VendorDescription>HAPSync - HAP Integration Tools</VendorDescription>
+  </AddIn>
+  <AddIn Type="Command">
+    <Name>HAP Auto-Fixes</Name>
+    <Assembly>HAPSync\HAPSync.dll</Assembly>
+    <FullClassName>HAPSync.Commands.AutoFixesCommand</FullClassName>
+    <AddInId>23456789-BCDE-F012-3456-789ABCDEF012</AddInId>
+    <VendorId>HAPSync</VendorId>
+    <VendorDescription>HAPSync - HAP Integration Tools</VendorDescription>
+  </AddIn>
+  <AddIn Type="Command">
+    <Name>HAP ASHRAE Defaults</Name>
+    <Assembly>HAPSync\HAPSync.dll</Assembly>
+    <FullClassName>HAPSync.Commands.ApplyASHRAEDefaultsCommand</FullClassName>
+    <AddInId>3456789A-CDEF-0123-4567-89ABCDEF0123</AddInId>
+    <VendorId>HAPSync</VendorId>
+    <VendorDescription>HAPSync - HAP Integration Tools</VendorDescription>
+  </AddIn>
+
+
+
 </RevitAddIns>

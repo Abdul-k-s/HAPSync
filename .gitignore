@@ -74,3 +74,6 @@ Desktop.ini
 *.0002.rvt
 *.0003.rvt
 *.rvt.bak
+# Temp scratch files
+temp_export.txt
+temp_replace.txt

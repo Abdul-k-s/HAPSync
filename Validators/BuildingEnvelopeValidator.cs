@@ -82,7 +82,7 @@ public class BuildingEnvelopeValidator : IModelValidator
                 if (layer.MaterialId != ElementId.InvalidElementId)
                 {
                     var material = doc.GetElement(layer.MaterialId) as Material;
-                    if (material?.ThermalAssetId != ElementId.InvalidElementId)
+                    if (material != null && material.ThermalAssetId != ElementId.InvalidElementId)
                     {
                         hasThermalData = true;
                         break;
@@ -223,18 +223,39 @@ public class BuildingEnvelopeValidator : IModelValidator
             return;
         }
 
-        // Check window types for analytical properties
+        // Check window types for analytical glazing properties (U-value, SHGC, VLT)
         var windowTypes = windows
             .Select(w => w.Symbol)
             .Where(t => t != null)
             .DistinctBy(t => t.Id)
             .ToList();
 
-        // Just report window count for awareness
+        int missingGlazingData = 0;
+        foreach (var wt in windowTypes)
+        {
+            var uVal = wt.LookupParameter("Heat Transfer Coefficient (U)");
+            var shgc = wt.LookupParameter("Solar Heat Gain Coefficient");
+            bool hasU = uVal != null && uVal.HasValue && uVal.AsDouble() > 0;
+            bool hasShgc = shgc != null && shgc.HasValue && shgc.AsDouble() > 0;
+
+            if (!hasU || !hasShgc)
+            {
+                missingGlazingData++;
+                result.Issues.Add(new ValidationIssue
+                {
+                    ElementId = wt.Id,
+                    Message = $"Window type '{wt.Name}' is missing analytical glazing properties " +
+                              $"({(!hasU ? "U-value" : "")}{(!hasU && !hasShgc ? " & " : "")}{(!hasShgc ? "SHGC" : "")}). " +
+                              "Assign Analytical Construction on the window type for accurate HAP solar/conduction loads.",
+                    Severity = IssueSeverity.Warning,
+                    Category = "Glazing Thermal Properties"
+                });
+            }
+        }
+
         result.Issues.Add(new ValidationIssue
         {
-            Message = $"Found {windows.Count} windows of {windowTypes.Count} types. " +
-                      "Verify analytical constructions are assigned in Energy Settings.",
+            Message = $"Found {windows.Count} windows across {windowTypes.Count} types ({missingGlazingData} type(s) missing U-value/SHGC).",
             Severity = IssueSeverity.Info,
             Category = "Window Count"
         });

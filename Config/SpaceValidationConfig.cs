@@ -8,14 +8,20 @@ public class SpaceParameterCheck
     public string ParameterName { get; set; } = string.Empty;
     public bool IsEnabled { get; set; } = true;
     public string Description { get; set; } = string.Empty;
+    public bool AllowZero { get; set; } = false;
+    public double? MinValue { get; set; }
+    public double? MaxValue { get; set; }
 
     public SpaceParameterCheck() { }
 
-    public SpaceParameterCheck(string name, string description, bool enabled = true)
+    public SpaceParameterCheck(string name, string description, bool enabled = true, bool allowZero = false, double? minValue = null, double? maxValue = null)
     {
         ParameterName = name;
         Description = description;
         IsEnabled = enabled;
+        AllowZero = allowZero;
+        MinValue = minValue;
+        MaxValue = maxValue;
     }
 }
 

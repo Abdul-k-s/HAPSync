@@ -4,6 +4,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using HAPSync.Export;
+using HAPSync.Reports;
 using Microsoft.Win32;
 using TaskDialog = Autodesk.Revit.UI.TaskDialog;
 using TaskDialogResult = Autodesk.Revit.UI.TaskDialogResult;
@@ -13,7 +14,7 @@ namespace HAPSync.Commands;
 /// <summary>
 /// Command to export the Revit model to gbXML with HAP-specific optimizations.
 /// </summary>
-[Transaction(TransactionMode.ReadOnly)]
+[Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
 public class ExportGbXmlCommand : IExternalCommand
 {
@@ -47,11 +48,11 @@ public class ExportGbXmlCommand : IExternalCommand
 
             // Run export
             var exporter = new GbXmlExporter(doc, options);
-            var result = exporter.Export(outputPath);
+            var result = exporter.Export(outputPath, actions => { var dialog = new HAPSync.Dialogs.ReviewActionsDialog(actions); return dialog.ShowDialog() == true; });
 
             if (result.Success)
             {
-                ShowSuccessDialog(result);
+                ShowSuccessDialog(doc, result);
             }
             else
             {
@@ -135,19 +136,20 @@ public class ExportGbXmlCommand : IExternalCommand
             TaskDialogResult.CommandLink1 => new GbXmlExportOptions
             {
                 IncludeSecondLevelBoundaries = true,
+                RemoveMicroSlivers = true,
                 MapSpaceTypes = true
             },
             TaskDialogResult.CommandLink2 => new GbXmlExportOptions
             {
                 IncludeSecondLevelBoundaries = false,
-                SimplifyGeometry = true,
+                RemoveMicroSlivers = true,
                 MapSpaceTypes = true
             },
             _ => null
         };
     }
 
-    private static void ShowSuccessDialog(ExportResult result)
+    private static void ShowSuccessDialog(Document doc, ExportResult result)
     {
         var dialog = new TaskDialog("Export Complete")
         {
@@ -178,9 +180,7 @@ public class ExportGbXmlCommand : IExternalCommand
             "Open in HAP",
             "Launch HAP and import the gbXML file (if HAP is installed)");
 
-        dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink3,
-            "Close",
-            "Close this dialog");
+        dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, "View Actions Report", "Open the HTML report detailing the fixes applied"); dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink4, "Close", "Close this dialog");
 
         var dialogResult = dialog.Show();
 
@@ -198,10 +198,14 @@ public class ExportGbXmlCommand : IExternalCommand
                 });
             }
         }
-        else if (dialogResult == TaskDialogResult.CommandLink2)
+                else if (dialogResult == TaskDialogResult.CommandLink2)
         {
-            // Try to open HAP
             LaunchHap(result.OutputPath);
+        }
+        else if (dialogResult == TaskDialogResult.CommandLink3)
+        {
+            string reportPath = HtmlReportGenerator.SaveActionsReport(doc, result.ProposedActions, "gbXML Export Fixes");
+            Process.Start(new ProcessStartInfo { FileName = reportPath, UseShellExecute = true });
         }
     }
 
@@ -215,61 +219,12 @@ public class ExportGbXmlCommand : IExternalCommand
 
     private static void LaunchHap(string gbXmlPath)
     {
-        // Try to find HAP installation
-        string[] possiblePaths =
-        [
-            @"C:\Program Files\Carrier\HAP\HAP.exe",
-            @"C:\Program Files (x86)\Carrier\HAP\HAP.exe",
-            @"C:\Program Files\Carrier\Hourly Analysis Program\HAP.exe",
-            @"C:\Program Files (x86)\Carrier\Hourly Analysis Program\HAP.exe"
-        ];
-
-        string? hapPath = possiblePaths.FirstOrDefault(File.Exists);
-
-        // Also try registry
-        if (string.IsNullOrEmpty(hapPath))
-        {
-            try
-            {
-                using var key = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Carrier\HAP");
-                hapPath = key?.GetValue("InstallPath")?.ToString();
-                if (!string.IsNullOrEmpty(hapPath))
-                {
-                    hapPath = Path.Combine(hapPath, "HAP.exe");
-                    if (!File.Exists(hapPath))
-                        hapPath = null;
-                }
-            }
-            catch
-            {
-                // Registry access failed
-            }
-        }
-
-        if (!string.IsNullOrEmpty(hapPath))
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = hapPath,
-                    Arguments = $"\"{gbXmlPath}\"",
-                    UseShellExecute = true
-                });
-            }
-            catch (Exception ex)
-            {
-                TaskDialog.Show("HAPSync",
-                    $"Found HAP but could not launch it:\n{ex.Message}\n\n" +
-                    $"Please open HAP manually and import:\n{gbXmlPath}");
-            }
-        }
-        else
-        {
-            TaskDialog.Show("HAPSync",
-                $"Could not find HAP installation.\n\n" +
-                $"Please open HAP manually and import:\n{gbXmlPath}");
-        }
+        TaskDialog.Show("HAP Import Instructions",
+            "To import this file into Carrier HAP:\n\n" +
+            "1. Open Carrier HAP\n" +
+            "2. Create or open a project\n" +
+            "3. Go to Project -> Import gbXML\n" +
+            $"4. Select the file:\n{gbXmlPath}");
     }
 }
+

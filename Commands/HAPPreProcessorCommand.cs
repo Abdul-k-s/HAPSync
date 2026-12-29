@@ -64,6 +64,7 @@ public class HAPPreProcessorCommand : IExternalCommand
     {
         return
         [
+            new LocationWeatherValidator(),
             new SpaceValidator(),
             new ZoneValidator(),
             new PlenumValidator(),

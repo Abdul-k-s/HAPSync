@@ -148,8 +148,19 @@ public partial class ValidationResultsDialog : Window
     private void IssuesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var selected = IssuesGrid.SelectedItem as ValidationIssueViewModel;
-        SelectElementButton.IsEnabled = selected != null && 
-                                         selected.ElementId != ElementId.InvalidElementId;
+        
+        // Don't enable for types or materials, just simple elements
+        bool isValidElement = false;
+        if (selected != null && selected.ElementId != ElementId.InvalidElementId)
+        {
+            var elem = _document.GetElement(selected.ElementId);
+            if (elem != null && !(elem is ElementType) && !(elem is Material))
+            {
+                isValidElement = true;
+            }
+        }
+        
+        SelectElementButton.IsEnabled = isValidElement;
     }
 
     private void IssuesGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)

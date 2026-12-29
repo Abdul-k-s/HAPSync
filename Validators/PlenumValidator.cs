@@ -58,32 +58,31 @@ public class PlenumValidator : IModelValidator
     {
         foreach (var space in spaces)
         {
-            string spaceName = (space.Name ?? "").ToLowerInvariant();
-            bool nameIndicatesPlenum = PlenumKeywords.Any(k => spaceName.Contains(k));
+            bool nameIndicatesPlenum = NameIndicatesPlenum(space);
 
-            // Check if marked as plenum via the Plenum parameter or condition type
-            bool isMarkedAsPlenum = IsPlenumSpace(space);
+            // Check strictly whether marked as plenum via Revit parameters (not name fallback!)
+            bool isMarkedByParam = IsMarkedAsPlenumByParameter(space);
 
             // Name suggests plenum but not marked as such
-            if (nameIndicatesPlenum && !isMarkedAsPlenum)
+            if (nameIndicatesPlenum && !isMarkedByParam)
             {
                 result.Issues.Add(new ValidationIssue
                 {
                     ElementId = space.Id,
                     Message = $"Space '{GetSpaceName(space)}' appears to be a plenum based on its name, " +
-                              "but may not be marked as a plenum space. Verify the Condition Type parameter.",
+                              "but is not marked as a plenum in Revit parameters. Set Plenum = Yes or Condition Type = Unconditioned/Plenum.",
                     Severity = IssueSeverity.Warning,
                     Category = "Plenum Identification"
                 });
             }
 
-            // Marked as plenum but name doesn't indicate it (info only)
-            if (isMarkedAsPlenum && !nameIndicatesPlenum)
+            // Marked as plenum by parameter but name doesn't indicate it (info only)
+            if (isMarkedByParam && !nameIndicatesPlenum)
             {
                 result.Issues.Add(new ValidationIssue
                 {
                     ElementId = space.Id,
-                    Message = $"Space '{GetSpaceName(space)}' is marked as a plenum. " +
+                    Message = $"Space '{GetSpaceName(space)}' is marked as a plenum via parameters. " +
                               "Verify this is intentional.",
                     Severity = IssueSeverity.Info,
                     Category = "Plenum Identification"
@@ -169,9 +168,20 @@ public class PlenumValidator : IModelValidator
         }
     }
 
-    private static bool IsPlenumSpace(Space space)
+    private static bool NameIndicatesPlenum(Space space)
     {
-        // Check "Condition Type" parameter - plenum is typically indicated here
+        string spaceName = (space.Name ?? "").ToLowerInvariant();
+        return PlenumKeywords.Any(k => spaceName.Contains(k));
+    }
+
+    private static bool IsMarkedAsPlenumByParameter(Space space)
+    {
+        // Check native Plenum boolean parameter (ROOM_PLENUM) or lookup "Plenum"
+        var plenumParam = space.get_Parameter(BuiltInParameter.ROOM_PLENUM) ?? space.LookupParameter("Plenum");
+        if (plenumParam != null && plenumParam.HasValue && plenumParam.StorageType == StorageType.Integer && plenumParam.AsInteger() == 1)
+            return true;
+
+        // Check "Condition Type" parameter
         var conditionTypeParam = space.LookupParameter("Condition Type");
         if (conditionTypeParam != null && conditionTypeParam.HasValue)
         {
@@ -180,10 +190,10 @@ public class PlenumValidator : IModelValidator
                 return true;
         }
 
-        // Also check name as fallback
-        string spaceName = (space.Name ?? "").ToLowerInvariant();
-        return PlenumKeywords.Any(k => spaceName.Contains(k));
+        return false;
     }
+
+    private static bool IsPlenumSpace(Space space) => IsMarkedAsPlenumByParameter(space) || NameIndicatesPlenum(space);
 
     private static string GetSpaceName(Space space)
     {

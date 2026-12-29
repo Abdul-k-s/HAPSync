@@ -37,8 +37,19 @@ public class ConstructionValidator : IModelValidator
     /// </summary>
     private static void CheckMaterialThermalProperties(Document doc, ValidationResult result)
     {
-        var materials = new FilteredElementCollector(doc)
-            .OfClass(typeof(Material))
+        // Only check materials actually referenced by building envelope types (walls, roofs, floors)
+        var usedMaterialIds = new HashSet<ElementId>();
+
+        foreach (var wallType in new FilteredElementCollector(doc).OfClass(typeof(WallType)).Cast<WallType>())
+            CollectCompoundMaterials(wallType.GetCompoundStructure(), usedMaterialIds);
+        foreach (var roofType in new FilteredElementCollector(doc).OfClass(typeof(RoofType)).Cast<RoofType>())
+            CollectCompoundMaterials(roofType.GetCompoundStructure(), usedMaterialIds);
+        foreach (var floorType in new FilteredElementCollector(doc).OfClass(typeof(FloorType)).Cast<FloorType>())
+            CollectCompoundMaterials(floorType.GetCompoundStructure(), usedMaterialIds);
+
+        var materials = usedMaterialIds
+            .Select(id => doc.GetElement(id) as Material)
+            .Where(m => m != null)
             .Cast<Material>()
             .ToList();
 
@@ -213,6 +224,16 @@ public class ConstructionValidator : IModelValidator
                 Severity = IssueSeverity.Warning,
                 Category = "Energy Settings"
             });
+        }
+    }
+
+    private static void CollectCompoundMaterials(CompoundStructure? cs, HashSet<ElementId> target)
+    {
+        if (cs == null) return;
+        foreach (var layer in cs.GetLayers())
+        {
+            if (layer.MaterialId != ElementId.InvalidElementId)
+                target.Add(layer.MaterialId);
         }
     }
 

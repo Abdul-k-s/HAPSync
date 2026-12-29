@@ -16,20 +16,23 @@
     <Description>HAP Integration Add-in for Revit 2025 - Pre-processor for gbXML export validation</Description>
     <!-- Suppress assembly version conflicts with Revit -->
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
-    <!-- Output directly to Revit addins folder -->
+    <!-- Configurable Revit paths (override via -p:RevitVersion=... -p:RevitInstallDir=... -p:AddinOutputDir=...) -->
+    <RevitVersion Condition="'$(RevitVersion)' == ''">2025</RevitVersion>
+    <RevitInstallDir Condition="'$(RevitInstallDir)' == ''">C:\Program Files\Autodesk\Revit $(RevitVersion)</RevitInstallDir>
+    <AddinOutputDir Condition="'$(AddinOutputDir)' == ''">C:\ProgramData\Autodesk\Revit\Addins\$(RevitVersion)\HAPSync\</AddinOutputDir>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <OutputPath>C:\ProgramData\Autodesk\Revit\Addins\2025\HAPSync\</OutputPath>
+    <OutputPath>$(AddinOutputDir)</OutputPath>
     <Platforms>AnyCPU;x64</Platforms>
   </PropertyGroup>
 
   <ItemGroup>
     <Reference Include="RevitAPI">
-      <HintPath>C:\Program Files\Autodesk\Revit 2025\RevitAPI.dll</HintPath>
+      <HintPath>$(RevitInstallDir)\RevitAPI.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="RevitAPIUI">
-      <HintPath>C:\Program Files\Autodesk\Revit 2025\RevitAPIUI.dll</HintPath>
+      <HintPath>$(RevitInstallDir)\RevitAPIUI.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
